@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user profile information, coins, and level.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique ID of the user (from Firebase Auth)." },
+        "displayName": { "type": "string", "description": "The user's display name." },
+        "photoURL": { "type": "string", "description": "The URL of the user's profile photo." },
+        "coins": { "type": "integer", "description": "The number of coins the user has." },
+        "level": { "type": "integer", "description": "The user's current level." },
+        "bio": { "type": "string", "description": "A short biography of the user." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user profile was created." }
+      },
+      "required": ["id", "displayName", "photoURL", "coins", "level"]
+    },
+    "Room": {
+      "title": "Social Room",
+      "description": "Represents a voice or chat room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique ID of the room." },
+        "name": { "type": "string", "description": "The name of the room." },
+        "description": { "type": "string", "description": "A description of the room's purpose." },
+        "ownerId": { "type": "string", "description": "The ID of the user who owns the room." },
+        "type": { "type": "string", "enum": ["voice", "chat"], "description": "The type of room." },
+        "membersCount": { "type": "integer", "description": "The number of members currently in the room." },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Tags associated with the room." },
+        "thumbnail": { "type": "string", "description": "The URL of the room's thumbnail image." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the room was created." }
+      },
+      "required": ["name", "ownerId", "type", "membersCount", "thumbnail"]
+    },
+    "Message": {
+      "title": "Chat Message",
+      "description": "A message or gift sent in a room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique ID of the message." },
+        "roomId": { "type": "string", "description": "The ID of the room the message belongs to." },
+        "senderId": { "type": "string", "description": "The ID of the user who sent the message." },
+        "senderName": { "type": "string", "description": "The name of the sender." },
+        "senderPhoto": { "type": "string", "description": "The photo URL of the sender." },
+        "text": { "type": "string", "description": "The content of the message." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "When the message was sent." },
+        "type": { "type": "string", "enum": ["text", "gift"], "description": "The type of message." },
+        "giftId": { "type": "string", "description": "The ID of the gift (if type is 'gift')." }
+      },
+      "required": ["roomId", "senderId", "senderName", "senderPhoto", "text", "timestamp", "type"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "User profile documents."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "Room" },
+      "description": "Room documents."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "Message" },
+      "description": "Messages within a specific room."
+    }
+  }
+}

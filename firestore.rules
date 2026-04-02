@@ -1,0 +1,165 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (from Auth)
+    // Fields:
+    //   - id: string (required) - The unique ID of the user.
+    //   - displayName: string (required) - The user's display name.
+    //   - photoURL: string (required) - The URL of the user's profile photo.
+    //   - coins: number (required) - The number of coins the user has.
+    //   - level: number (required) - The user's current level.
+    //   - bio: string (optional) - A short biography of the user.
+    //   - createdAt: timestamp (required) - When the user profile was created.
+    //
+    // Collection: rooms
+    // Document ID: roomId
+    // Fields:
+    //   - name: string (required) - The name of the room.
+    //   - description: string (optional) - A description of the room's purpose.
+    //   - ownerId: string (required) - The ID of the user who owns the room.
+    //   - type: string (required) - The type of room ('voice' or 'chat').
+    //   - membersCount: number (required) - The number of members currently in the room.
+    //   - tags: list (optional) - Tags associated with the room.
+    //   - thumbnail: string (required) - The URL of the room's thumbnail image.
+    //   - createdAt: timestamp (required) - When the room was created.
+    //
+    // Collection: rooms/{roomId}/messages
+    // Document ID: messageId
+    // Fields:
+    //   - roomId: string (required) - The ID of the room the message belongs to.
+    //   - senderId: string (required) - The ID of the user who sent the message.
+    //   - senderName: string (required) - The name of the sender.
+    //   - senderPhoto: string (required) - The photo URL of the sender.
+    //   - text: string (required) - The content of the message.
+    //   - timestamp: timestamp (required) - When the message was sent.
+    //   - type: string (required) - The type of message ('text' or 'gift').
+    //   - giftId: string (optional) - The ID of the gift (if type is 'gift').
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "diljanalidiljanalijattali786@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowedFields = ['id', 'displayName', 'photoURL', 'coins', 'level', 'createdAt', 'bio', 'role'];
+      return hasRequiredFields(['id', 'displayName', 'photoURL', 'coins', 'level', 'createdAt']) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             data.id == request.auth.uid &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 50 &&
+             isValidUrl(data.photoURL) &&
+             data.coins is number &&
+             data.level is number &&
+             data.createdAt is timestamp &&
+             (!( 'bio' in data) || (data.bio is string && data.bio.size() < 500));
+    }
+
+    function isValidRoom(data) {
+      let allowedFields = ['name', 'description', 'ownerId', 'type', 'membersCount', 'tags', 'thumbnail', 'createdAt'];
+      return hasRequiredFields(['name', 'ownerId', 'type', 'membersCount', 'thumbnail', 'createdAt']) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.ownerId == request.auth.uid &&
+             data.type in ['voice', 'chat'] &&
+             data.membersCount is number &&
+             isValidUrl(data.thumbnail) &&
+             data.createdAt is timestamp &&
+             (!( 'description' in data) || (data.description is string && data.description.size() < 500)) &&
+             (!( 'tags' in data) || (data.tags is list && data.tags.size() <= 10));
+    }
+
+    function isValidMessage(data) {
+      let allowedFields = ['roomId', 'senderId', 'senderName', 'senderPhoto', 'text', 'timestamp', 'type', 'giftId'];
+      return hasRequiredFields(['roomId', 'senderId', 'senderName', 'senderPhoto', 'text', 'timestamp', 'type']) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             data.senderId == request.auth.uid &&
+             data.senderName is string && data.senderName.size() > 0 &&
+             isValidUrl(data.senderPhoto) &&
+             data.text is string && data.text.size() > 0 && data.text.size() < 1000 &&
+             data.timestamp is timestamp &&
+             data.type in ['text', 'gift'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      (!('role' in request.resource.data) || request.resource.data.role == 'user');
+      allow update: if (isOwner(userId) && isValidUser(request.resource.data) &&
+                      request.resource.data.createdAt == resource.data.createdAt &&
+                      (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)) || 
+                      isAdmin();
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidRoom(request.resource.data);
+      allow update: if isAuthenticated() && (
+        // Owner can update everything except ownerId and createdAt
+        (isDocOwner() && isValidRoom(request.resource.data) && 
+         request.resource.data.ownerId == resource.data.ownerId &&
+         request.resource.data.createdAt == resource.data.createdAt) ||
+        // Others can only update membersCount (e.g., joining/leaving)
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membersCount']) &&
+         request.resource.data.membersCount is number &&
+         math.abs(request.resource.data.membersCount - resource.data.membersCount) <= 1) ||
+        isAdmin()
+      );
+      allow delete: if isDocOwner() || isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && isValidMessage(request.resource.data);
+        allow update, delete: if isAdmin(); // Only admins can moderate messages
+      }
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

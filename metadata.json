@@ -1,0 +1,5 @@
+{
+  "name": "Sketchware Pro Social",
+  "description": "A vibrant social platform featuring voice rooms, real-time chat, virtual gifts, and mini-games.",
+  "requestFramePermissions": ["microphone"]
+}
